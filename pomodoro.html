@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --surface: #16213e;
+    --tomato: #e74c3c;
+    --tomato-light: #ff6b6b;
+    --green: #2ecc71;
+    --blue: #3498db;
+    --text: #eee;
+    --text-dim: #888;
+    --ring-bg: #2a2a4a;
+    --radius: 16px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .app {
+    background: var(--surface);
+    border-radius: 24px;
+    padding: 48px 40px 36px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    width: 380px;
+  }
+
+  .title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+    margin-bottom: 28px;
+  }
+
+  /* 环形进度条 */
+  .ring-container {
+    position: relative;
+    width: 240px;
+    height: 240px;
+    margin: 0 auto 20px;
+  }
+
+  .ring-container svg {
+    transform: rotate(-90deg);
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: var(--ring-bg);
+    stroke-width: 8;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: var(--tomato);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.9s linear, stroke 0.4s;
+  }
+
+  .ring-progress.break {
+    stroke: var(--green);
+  }
+
+  .ring-progress.long-break {
+    stroke: var(--blue);
+  }
+
+  .timer-display {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .time {
+    font-size: 3.5rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    line-height: 1;
+  }
+
+  .phase-label {
+    font-size: 0.9rem;
+    color: var(--text-dim);
+    margin-top: 8px;
+    transition: color 0.3s;
+  }
+
+  .phase-label.working { color: var(--tomato-light); }
+  .phase-label.break { color: var(--green); }
+  .phase-label.long-break { color: var(--blue); }
+
+  /* 按钮 */
+  .controls {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin: 24px 0 20px;
+  }
+
+  .btn {
+    border: none;
+    border-radius: 50px;
+    padding: 12px 32px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+    font-family: inherit;
+    letter-spacing: 0.03em;
+  }
+
+  .btn:active { transform: scale(0.96); }
+
+  .btn-start {
+    background: var(--tomato);
+    color: #fff;
+    min-width: 130px;
+  }
+  .btn-start:hover { box-shadow: 0 4px 20px rgba(231,76,60,0.45); }
+
+  .btn-start.pause {
+    background: #f39c12;
+  }
+  .btn-start.pause:hover { box-shadow: 0 4px 20px rgba(243,156,18,0.45); }
+
+  .btn-reset {
+    background: transparent;
+    color: var(--text-dim);
+    border: 1.5px solid #444;
+    min-width: 90px;
+  }
+  .btn-reset:hover {
+    color: var(--text);
+    border-color: #777;
+  }
+
+  /* 轮次指示器 */
+  .rounds {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .round-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ring-bg);
+    transition: background 0.3s, transform 0.3s;
+  }
+
+  .round-dot.done { background: var(--tomato); }
+  .round-dot.current { background: var(--tomato); transform: scale(1.4); }
+
+  .round-label {
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    margin-left: 4px;
+  }
+
+  /* 跳过按钮 */
+  .btn-skip {
+    display: inline-block;
+    margin-top: 16px;
+    background: transparent;
+    border: none;
+    color: #555;
+    font-size: 0.82rem;
+    cursor: pointer;
+    font-family: inherit;
+    transition: color 0.2s;
+  }
+  .btn-skip:hover { color: var(--text-dim); }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="title">🍅 番茄钟</div>
+
+  <div class="ring-container">
+    <svg width="240" height="240" viewBox="0 0 240 240">
+      <circle class="ring-bg" cx="120" cy="120" r="110"/>
+      <circle class="ring-progress" id="ring" cx="120" cy="120" r="110"
+              stroke-dasharray="691.15" stroke-dashoffset="0"/>
+    </svg>
+    <div class="timer-display">
+      <div class="time" id="timeDisplay">25:00</div>
+      <div class="phase-label" id="phaseLabel">准备开始</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-start" id="btnStart" onclick="timer.toggle()">▶ 开始</button>
+    <button class="btn btn-reset" id="btnReset" onclick="timer.reset()">↺ 重置</button>
+  </div>
+
+  <div class="rounds" id="rounds">
+    <span class="round-dot current"></span>
+    <span class="round-dot"></span>
+    <span class="round-dot"></span>
+    <span class="round-dot"></span>
+    <span class="round-label">第 1 轮</span>
+  </div>
+
+  <button class="btn-skip" id="btnSkip" onclick="timer.skip()" style="display:none">跳过 ▸</button>
+</div>
+
+<script>
+const CIRCUMFERENCE = 2 * Math.PI * 110; // ~691.15
+
+const PHASES = {
+  idle:      { label: '准备开始', cls: '',           minutes: 0  },
+  working:   { label: '专注工作中', cls: 'working',    minutes: 25 },
+  shortBreak:{ label: '短休息',     cls: 'break',      minutes: 5  },
+  longBreak: { label: '长休息',     cls: 'long-break', minutes: 15 },
+};
+
+class PomodoroTimer {
+  constructor() {
+    this.phase = 'idle';
+    this.timeLeft = 25 * 60;
+    this.totalSeconds = 25 * 60;
+    this.round = 1;
+    this.timerId = null;
+    this.audioCtx = null;
+
+    this.elTime = document.getElementById('timeDisplay');
+    this.elPhase = document.getElementById('phaseLabel');
+    this.elRing = document.getElementById('ring');
+    this.elBtnStart = document.getElementById('btnStart');
+    this.elBtnSkip = document.getElementById('btnSkip');
+    this.elRounds = document.getElementById('rounds');
+
+    this.requestNotification();
+    this.updateUI();
+  }
+
+  requestNotification() {
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  }
+
+  notify(title, body) {
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification(title, { body, icon: '🍅' });
+    }
+  }
+
+  playSound() {
+    try {
+      this.ensureAudio();
+      const ctx = this.audioCtx;
+      [0, 0.15, 0.3].forEach((delay, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = 'sine';
+        osc.frequency.value = i === 2 ? 880 : 660;
+        gain.gain.setValueAtTime(0.25, ctx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.25);
+        osc.start(ctx.currentTime + delay);
+        osc.stop(ctx.currentTime + delay + 0.25);
+      });
+    } catch (_) { /* 静默降级 */ }
+  }
+
+  ensureAudio() {
+    if (!this.audioCtx) {
+      this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (this.audioCtx.state === 'suspended') {
+      this.audioCtx.resume();
+    }
+  }
+
+  toggle() {
+    this.ensureAudio();
+    if (this.phase === 'idle') {
+      this.startWork();
+    } else if (this.timerId) {
+      this.pause();
+    } else {
+      this.resume();
+    }
+  }
+
+  startWork() {
+    this.setPhase('working');
+    this.startTimer();
+  }
+
+  pause() {
+    clearInterval(this.timerId);
+    this.timerId = null;
+    this.elBtnStart.textContent = '▶ 继续';
+    this.elBtnStart.classList.remove('pause');
+  }
+
+  resume() {
+    this.startTimer();
+  }
+
+  startTimer() {
+    this.elBtnStart.textContent = '⏸ 暂停';
+    this.elBtnStart.classList.add('pause');
+    this.elBtnSkip.style.display = 'inline-block';
+    this.timerId = setInterval(() => this.tick(), 1000);
+  }
+
+  tick() {
+    this.timeLeft--;
+    this.updateUI();
+
+    if (this.timeLeft <= 0) {
+      this.completePhase();
+    }
+  }
+
+  completePhase() {
+    clearInterval(this.timerId);
+    this.timerId = null;
+    this.playSound();
+
+    if (this.phase === 'working') {
+      this.round++;
+      if (this.round > 4) {
+        this.notify('🍅 四个番茄完成！', '辛苦了，来一次长休息吧');
+        this.setPhase('longBreak');
+      } else {
+        this.notify('🍅 工作时间结束！', '起来活动一下，休息片刻吧');
+        this.setPhase('shortBreak');
+      }
+    } else {
+      if (this.phase === 'longBreak') {
+        this.round = 1;
+        this.notify('⏰ 长休息结束', '开始新的番茄钟周期吧！');
+      } else {
+        this.notify('⏰ 休息结束', '准备开始下一个番茄！');
+      }
+      this.setPhase('working');
+    }
+
+    this.startTimer();
+  }
+
+  setPhase(phase) {
+    this.phase = phase;
+    const cfg = PHASES[phase];
+    this.timeLeft = cfg.minutes * 60;
+    this.totalSeconds = cfg.minutes * 60;
+    this.updateRing(1);
+  }
+
+  updateUI() {
+    const m = Math.floor(this.timeLeft / 60);
+    const s = this.timeLeft % 60;
+    this.elTime.textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    document.title = `${this.elTime.textContent} - 番茄钟`;
+
+    const cfg = PHASES[this.phase];
+    this.elPhase.textContent = cfg.label;
+    this.elPhase.className = 'phase-label ' + cfg.cls;
+
+    // 更新环形进度
+    const ratio = this.totalSeconds > 0 ? this.timeLeft / this.totalSeconds : 1;
+    this.updateRing(ratio);
+
+    // 环形颜色
+    this.elRing.classList.remove('break', 'long-break');
+    if (this.phase === 'shortBreak') this.elRing.classList.add('break');
+    if (this.phase === 'longBreak') this.elRing.classList.add('long-break');
+
+    // 轮次指示器
+    this.updateRounds();
+  }
+
+  updateRing(ratio) {
+    this.elRing.style.strokeDashoffset = CIRCUMFERENCE * (1 - ratio);
+  }
+
+  updateRounds() {
+    const dots = this.elRounds.querySelectorAll('.round-dot');
+    const label = this.elRounds.querySelector('.round-label');
+
+    dots.forEach((dot, i) => {
+      dot.classList.remove('done', 'current');
+    });
+
+    if (this.phase === 'idle') {
+      dots[0].classList.add('current');
+      label.textContent = '第 1 轮';
+      return;
+    }
+
+    if (this.phase === 'longBreak') {
+      dots.forEach(d => d.classList.add('done'));
+      label.textContent = '长休息中';
+      return;
+    }
+
+    if (this.phase === 'working') {
+      for (let i = 0; i < this.round - 1; i++) dots[i].classList.add('done');
+      dots[this.round - 1].classList.add('current');
+      label.textContent = `第 ${this.round} 轮`;
+    } else {
+      // shortBreak: 已完成 round-1 个工作，下一个是第 round 个
+      for (let i = 0; i < this.round - 1; i++) dots[i].classList.add('done');
+      dots[this.round - 1].classList.add('current');
+      label.textContent = `已完成 ${this.round - 1} 个`;
+    }
+  }
+
+  reset() {
+    clearInterval(this.timerId);
+    this.timerId = null;
+    this.phase = 'idle';
+    this.timeLeft = 25 * 60;
+    this.totalSeconds = 25 * 60;
+    this.round = 1;
+    this.elBtnStart.textContent = '▶ 开始';
+    this.elBtnStart.classList.remove('pause');
+    this.elBtnSkip.style.display = 'none';
+    document.title = '番茄钟';
+    this.updateUI();
+  }
+
+  skip() {
+    if (!this.timerId) return;
+    clearInterval(this.timerId);
+    this.timerId = null;
+    this.timeLeft = 0;
+    this.completePhase();
+  }
+}
+
+const timer = new PomodoroTimer();
+</script>
+
+</body>
+</html>
